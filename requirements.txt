@@ -1,0 +1,11 @@
+docling
+chromadb
+sentence-transformers
+torch
+transformers
+pymupdf
+pandas
+numpy
+pillow
+ollama
+tqdm

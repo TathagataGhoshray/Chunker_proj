@@ -1,0 +1,70 @@
+"""
+Configuration file for PDF RAG POC
+"""
+
+import os
+
+# ---------------------------------------------------
+# Project Directories
+# ---------------------------------------------------
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+DATA_DIR = os.path.join(BASE_DIR, "data")
+
+PDF_DIR = os.path.join(DATA_DIR, "pdfs")
+
+EXTRACTED_DIR = os.path.join(DATA_DIR, "extracted")
+
+CHUNK_DIR = os.path.join(DATA_DIR, "chunks")
+
+CHROMA_DB_DIR = os.path.join(BASE_DIR, "chroma_db")
+
+LOG_DIR = os.path.join(BASE_DIR, "logs")
+
+os.makedirs(CHUNK_DIR, exist_ok=True)
+os.makedirs(LOG_DIR, exist_ok=True)
+
+# ---------------------------------------------------
+# Chunking Configuration
+# ---------------------------------------------------
+
+MAX_WORDS_PER_CHUNK = 400
+
+CHUNK_OVERLAP = 50
+
+# ---------------------------------------------------
+# Embedding Model
+# ---------------------------------------------------
+
+EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
+
+# ---------------------------------------------------
+# ChromaDB
+# ---------------------------------------------------
+
+COLLECTION_NAME = "annual_reports"
+
+TOP_K_RESULTS = 5
+
+# ---------------------------------------------------
+# Ollama Configuration
+# ---------------------------------------------------
+
+OLLAMA_HOST = "http://localhost:11434"
+
+LLM_MODEL = "qwen3:8b"
+
+LLM_TEMPERATURE = 0.2
+
+LLM_TIMEOUT = 120
+
+
+# Maximum acceptable semantic distance
+MAX_DISTANCE = 0.55
+
+# Maximum words allowed in the LLM context
+MAX_CONTEXT_WORDS = 1200
+
+# Conversation Memory
+MAX_HISTORY = 5
