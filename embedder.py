@@ -137,10 +137,25 @@ class DocumentEmbedder:
         for i in range(len(sample["ids"])):
             print(f"Content  : {sample['metadatas'][i].get('content', 'Not Stored')[:100]}...")
             print(f"ID       : {sample['ids'][i]}")
-            print(f"Heading  : {sample['metadatas'][i]['heading']}")
-            print(f"Type     : {sample['metadatas'][i]['type']}")
-            print(f"Page     : {sample['metadatas'][i]['page']}")
-            print(f"Source   : {sample['metadatas'][i]['source']}")
-            print(f"Words    : {sample['metadatas'][i]['word_count']}")
+            metadata = sample["metadatas"][i]
+
+            print(f"Type     : {metadata.get('type', '')}")
+            print(f"Source   : {metadata.get('source', '')}")
+
+            if metadata.get("type", "").lower() == "audio":
+                print(
+                    f"Time     : "
+                    f"{metadata.get('start_time', '')} -> "
+                    f"{metadata.get('end_time', '')}"
+                )
+                print(
+                    f"Duration : "
+                    f"{metadata.get('duration', 0):.2f} sec"
+                )
+            else:
+                print(f"Heading  : {metadata.get('heading', '')}")
+                print(f"Page     : {metadata.get('page', '')}")
+
+            print(f"Words    : {metadata.get('word_count', 0)}")
 
             print("-" * 70)

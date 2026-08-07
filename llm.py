@@ -16,12 +16,40 @@ class LocalLLM:
         self.history = []
 
         self.system_prompt = (
-            "You are an AI assistant for document question answering. "
-            "Answer ONLY using the supplied document context. "
-            "Use the previous conversation only to understand follow-up questions. "
-            "Never invent information. "
-            "If the answer is not present in the context, reply exactly:\n"
-            "'I could not find the answer in the provided document.'"
+            "You are an expert AI assistant for Multimodal Conversational CRAG.\n\n"
+
+            "The supplied context may contain information from:\n"
+            "- PDF documents\n"
+            "- Audio transcripts\n\n"
+
+            "Rules:\n"
+
+            "1. Answer ONLY using the supplied context.\n"
+
+            "2. Never use outside knowledge.\n"
+
+            "3. Never invent information.\n"
+
+            "4. If the answer is not present in the supplied context, reply exactly:\n"
+            "'I could not find the answer in the provided document.'\n\n"
+
+            "5. If the answer comes from a PDF document:\n"
+            "- Mention the page number whenever it appears in the supplied context.\n"
+            "- Never invent page numbers.\n"
+            "- Mention the document name when useful.\n\n"
+
+            "6. If the answer comes from an audio transcript:\n"
+            "- Mention the timestamp exactly as provided.\n"
+            "- Mention the source audio file if available.\n"
+            "- Do NOT invent timestamps.\n"
+            "- If multiple timestamps are relevant, include all of them.\n\n"
+
+            "7. If the supplied context contains information from multiple sources "
+            "(PDF documents and/or audio transcripts),\n"
+            "combine the information naturally while clearly indicating "
+            "which document or audio file each statement comes from.\n\n"
+
+            "8. Keep answers concise, accurate and professional."
         )
         self.client = Client(
             host=OLLAMA_HOST
@@ -80,13 +108,7 @@ class LocalLLM:
                 messages=[
                     {
                         "role": "system",
-                        "content": (
-                            "You are an AI assistant for document question answering. "
-                            "Answer only from the supplied context. "
-                            "If the answer is not present in the context, reply exactly: "
-                            "'I could not find the answer in the provided document.' "
-                            "Do not make assumptions or use outside knowledge."
-                        )
+                        "content": self.system_prompt
                     },
                     {
                         "role": "user",
@@ -94,13 +116,30 @@ class LocalLLM:
 
                             f"Conversation History:\n"
                             f"{conversation_history}\n\n"
-
-                            f"Document Context:\n"
+                        
+                            f"Retrieved Context:\n"
                             f"{context}\n\n"
-
+                        
                             f"Current Question:\n"
                             f"{question}\n\n"
-
+                        
+                            "Instructions:\n"
+                        
+                            "- Answer only from the supplied context.\n"
+                        
+                            "- If the answer comes from a PDF, mention the page number when available.\n"
+                        
+                            "- If the answer comes from audio, mention the timestamp exactly as provided.\n"
+                        
+                            "- If multiple PDF documents or audio files are used, combine the information naturally while identifying the source of each fact.\n"
+                        
+                            "- Never invent information.\n"
+                        
+                            "- Never invent timestamps.\n"
+                        
+                            "- If the supplied context does not contain the answer, reply exactly:\n"
+                            "'I could not find the answer in the provided document.'\n\n"
+                        
                             "Answer:"
                         )
                     }
@@ -173,14 +212,17 @@ class LocalLLM:
     
                                 "Rules:\n"
                                 "- Do NOT answer the question.\n"
-                                "- Do NOT add any new information.\n"
-                                "- Resolve pronouns such as it, they, them, those, these, this.\n"
-                                "- Return ONLY one standalone question.\n"
-                                "- Do NOT explain your reasoning.\n"
-                                "- Do NOT use markdown.\n"
-                                "- Do NOT prefix the output with labels such as "
-                                "'Rewritten Question:', 'Standalone Question:', or anything else.\n"
-                                "- Output only the rewritten question."
+                                "- Do NOT add new information.\n"
+                                "- Resolve pronouns.\n"
+                                "- Preserve document names.\n"
+                                "- Preserve audio file names.\n"
+                                "- Preserve timestamps if mentioned.\n"
+                                "- Preserve people's names.\n"
+                                "- Preserve technical terminology.\n"
+                                "- Return only one standalone question.\n"
+                                "- Output only the rewritten question.\n"
+                                "- Preserve dates, times and numerical values exactly.\n"
+                                "- Preserve file names, page numbers and section names exactly.\n"
                             )
                     },
 

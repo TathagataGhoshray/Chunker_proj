@@ -55,7 +55,7 @@ OLLAMA_HOST = "http://localhost:11434"
 
 LLM_MODEL = "qwen3:8b"
 
-LLM_TEMPERATURE = 0.2
+LLM_TEMPERATURE = 0
 
 LLM_TIMEOUT = 120
 
@@ -68,3 +68,40 @@ MAX_CONTEXT_WORDS = 1200
 
 # Conversation Memory
 MAX_HISTORY = 5
+
+# ---------------------------------------------------
+# Audio Processing
+# ---------------------------------------------------
+
+AUDIO_DIR = os.path.join(DATA_DIR, "audio")
+
+os.makedirs(AUDIO_DIR, exist_ok=True)
+
+SUPPORTED_AUDIO_FORMATS = [
+    ".mp3",
+    ".wav",
+    ".m4a",
+    ".flac"
+]
+
+# Faster-Whisper model
+WHISPER_MODEL = "base"
+
+# Language
+AUDIO_LANGUAGE = "en"
+
+# CPU / GPU
+DEVICE = "cpu"
+
+# Precision
+COMPUTE_TYPE = "int8"
+
+INITIAL_SEARCH_K = 20
+
+RERANK_TOP_K = 5
+
+RETRY_SEARCH_K = 40
+
+RETRY_RERANK_K = 10
+
+WHISPER_BEAM_SIZE = 5

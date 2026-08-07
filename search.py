@@ -1,5 +1,4 @@
 import chromadb
-import time
 from sentence_transformers import SentenceTransformer
 
 from config import (
@@ -46,51 +45,20 @@ class SemanticSearcher:
         print(f"Total Chunks    : {self.collection.count()}")
         print(f"Embedding Size  : {self.model.get_embedding_dimension()}")
 
-    def search(self, query):
+    def search(self, query, top_k=None):
 
-        query = query.strip()
+        if top_k is None:
+            top_k = 5
 
-        if not query:
-            raise ValueError("Query cannot be empty.")
-
-        print("\n========================================")
-        print("Semantic Search")
-        print("========================================")
-
-        print(f"\nQuery : {query}")
-
-        print("\nGenerating query embedding...")
-
-        query_embedding = self.model.encode(
-            query,
-            normalize_embeddings=True
-        )
-
-        print(f"Embedding Dimension : {len(query_embedding)}")
-
-        print("\nSearching ChromaDB...")
-        start = time.perf_counter()
+        embedding = self.model.encode(query).tolist()
 
         results = self.collection.query(
-            query_embeddings=[query_embedding.tolist()],
-            n_results=TOP_K_RESULTS,
-            include=[
-                "documents",
-                "metadatas",
-                "distances"
-            ]
+            query_embeddings=[embedding],
+            n_results=top_k
         )
-        end = time.perf_counter()
-        print(f"Search Time : {(end - start):.3f} sec")
-
-        if not results["ids"] or not results["ids"][0]:
-            print("No matching documents found.")
-            return []
-
-        print("Search completed.")
-        print(f"Retrieved {len(results['ids'][0])} matching chunks.")
-
         return self.normalize_results(results)
+
+
 
     def normalize_results(self, results):
         normalized_results = []
@@ -106,8 +74,14 @@ class SemanticSearcher:
             key=lambda x: x[2]
         )
 
-
-        for rank, (chunk_id, metadata, distance) in enumerate(sorted_results, start=1):
+        for rank, (
+                chunk_id,
+                metadata,
+                distance
+        ) in enumerate(
+            sorted_results,
+            start=1
+        ):
             normalized_results.append({
 
                 "rank": rank,
@@ -128,7 +102,23 @@ class SemanticSearcher:
 
                 "word_count": metadata.get("word_count", 0),
 
-                "content": metadata.get("content", "")
+                "content": metadata.get("content", ""),
+
+                # -------------------------
+                # Audio Metadata
+                # -------------------------
+
+                "start_time": metadata.get("start_time", ""),
+
+                "end_time": metadata.get("end_time", ""),
+
+                "duration": metadata.get("duration", 0),
+
+                "segment_start": metadata.get("segment_start", 0),
+
+                "segment_end": metadata.get("segment_end", 0),
+
+                "language": metadata.get("language", "")
 
             })
 
@@ -156,9 +146,33 @@ class SemanticSearcher:
             print(f"Distance : {result['distance']}")
             print(f"Document : {result['document']}")
             print(f"Source   : {result['source']}")
-            print(f"Heading  : {result['heading']}")
-            print(f"Page     : {result['page']}")
             print(f"Type     : {result['type']}")
+            if result["type"].lower() == "audio":
+
+                print(
+                    f"Time     : "
+                    f"{result['start_time']} -> "
+                    f"{result['end_time']}"
+                )
+
+                print(
+                    f"Duration : "
+                    f"{result['duration']:.2f} sec"
+                )
+
+                print(
+                    f"Segments : "
+                    f"{result['segment_start']} -> "
+                    f"{result['segment_end']}"
+                )
+
+                print(
+                    f"Language : "
+                    f"{result['language']}"
+                )
+            else:
+                print(f"Heading  : {result['heading']}")
+                print(f"Page     : {result['page']}")
             print(f"Words    : {result['word_count']}")
 
             print("\nContent")
@@ -170,7 +184,6 @@ class SemanticSearcher:
         print("=" * 80)
 
     def build_context(self, results):
-        print(">>> NEW build_context() is running")
         """
             Build an optimized context string from semantic search results.
 
@@ -180,19 +193,16 @@ class SemanticSearcher:
             3. Limit total context size.
             4. Return the formatted context.
             """
-
-        if not results:
-            return ""
-
+        accepted_audio = []
         context_parts = []
-
         seen_chunks = set()
 
         total_words = 0
-
         filtered_count = 0
-
         duplicate_count = 0
+
+        if not results:
+            return ""
 
         for result in results:
 
@@ -215,26 +225,49 @@ class SemanticSearcher:
 
             total_words += words
 
-            chunk = (
-                "============================================================\n"
-                f"Document : {result['document']}\n"
-                f"Heading  : {result['heading']}\n"
-                f"Page     : {result['page']}\n"
-                f"Type     : {result['type']}\n"
-                "------------------------------------------------------------\n"
-                f"{result['content']}\n"
-            )
+            if result["type"].lower() == "audio":
+
+                chunk = (
+                    "=====================================================\n"
+                    f"Document : {result['document']}\n"
+                    f"Source   : {result['source']}\n"
+                    f"Type     : Audio\n"
+                    f"Timestamp: {result['start_time']} - "
+                    f"{result['end_time']}\n"
+                    f"Duration : {result['duration']:.2f} sec\n"
+                    "-----------------------------------------------------\n"
+                    f"{result['content']}\n"
+                )
+            else:
+                chunk = (
+                    "=====================================================\n"
+                    f"Document : {result['document']}\n"
+                    f"Heading  : {result['heading']}\n"
+                    f"Page     : {result['page']}\n"
+                    f"Type     : {result['type']}\n"
+                    "-----------------------------------------------------\n"
+                    f"{result['content']}\n"
+                )
 
             context_parts.append(chunk)
+            if result["type"].lower() == "audio":
+                accepted_audio.append(
+                    (
+                        result["start_time"],
+                        result["end_time"]
+                    )
+                )
 
+        audio_chunks = len(accepted_audio)
         print("\n========================================")
         print("Retrieval Statistics")
         print("========================================")
-        print(f"Original Chunks : {len(results)}")
-        print(f"Rejected Chunks : {filtered_count}")
+        print(f"Original Chunks  : {len(results)}")
+        print(f"Rejected Chunks  : {filtered_count}")
         print(f"Duplicate Chunks : {duplicate_count}")
-        print(f"Context Chunks  : {len(context_parts)}")
-        print(f"Total Words     : {total_words}")
+        print(f"Context Chunks   : {len(context_parts)}")
+        print(f"Total Words      : {total_words}")
+        print(f"Audio Chunks     : {audio_chunks}")
 
         if not context_parts:
             print("\nNo chunks satisfied the similarity threshold.")
@@ -245,5 +278,12 @@ class SemanticSearcher:
         context = separator.join(context_parts)
 
         print(f"Context Size : {len(context)} characters")
+
+
+        if accepted_audio:
+            print("\nRetrieved Audio Timeline")
+            print("------------------------")
+            for start, end in accepted_audio:
+                print(f"{start} -> {end}")
 
         return context
