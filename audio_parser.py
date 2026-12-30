@@ -50,14 +50,34 @@ class AudioParser:
         print(f"Load Time     : {(end-start):.2f} sec")
         print("Faster-Whisper initialized successfully.\n")
 
-    def parse_audio(self, audio_path):
+    def parse_audio(
+            self,
+            audio_path,
+            source_name=None,
+            source_type="audio"
+    ):
         """
         Convert an audio file into transcript.
 
         Parameters
         ----------
         audio_path : str
-            Full path of audio file.
+            Full path of the audio file that Whisper will process.
+
+        source_name : str, optional
+            Original source filename.
+
+            For normal audio:
+                meeting.mp3
+
+            For video:
+                meeting.mp4
+
+        source_type : str
+            Source type.
+
+            "audio" for normal audio files.
+            "video" for audio extracted from video.
 
         Returns
         -------
@@ -73,6 +93,11 @@ class AudioParser:
         print("=" * 80)
 
         print(f"\nAudio File : {audio_path}")
+
+        if source_name:
+            print(f"Source     : {source_name}")
+
+        print(f"Type       : {source_type}")
 
         start = time.perf_counter()
 
@@ -97,14 +122,30 @@ class AudioParser:
             json_segments.append(
                 {
                     "segment_id": index,
-                    "start": round(segment.start, 2),
-                    "end": round(segment.end, 2),
+
+                    "start": round(
+                        segment.start,
+                        2
+                    ),
+
+                    "end": round(
+                        segment.end,
+                        2
+                    ),
+
                     "duration": round(
                         segment.end - segment.start,
                         2
                     ),
-                    "start_time": self.format_timestamp(segment.start),
-                    "end_time": self.format_timestamp(segment.end),
+
+                    "start_time": self.format_timestamp(
+                        segment.start
+                    ),
+
+                    "end_time": self.format_timestamp(
+                        segment.end
+                    ),
+
                     "text": text
                 }
             )
@@ -113,8 +154,20 @@ class AudioParser:
 
         end = time.perf_counter()
 
+        # Use original source name when supplied.
+        #
+        # Example:
+        # video source = meeting.mp4
+        # extracted audio = meeting.wav
+        #
+        # Output will be:
+        # meeting.json
+        # meeting.md
+
         base_name = os.path.splitext(
-            os.path.basename(audio_path)
+            os.path.basename(
+                source_name if source_name else audio_path
+            )
         )[0]
 
         markdown_path = os.path.join(
@@ -135,9 +188,10 @@ class AudioParser:
         self.save_json(
             json_path,
             base_name,
-            audio_path,
+            source_name if source_name else audio_path,
             info,
-            json_segments
+            json_segments,
+            source_type
         )
 
         print("\n")
@@ -150,6 +204,7 @@ class AudioParser:
         print(f"Segments          : {len(json_segments)}")
 
         if json_segments:
+
             print(
                 f"First Timestamp  : "
                 f"{json_segments[0]['start_time']}"
@@ -159,10 +214,18 @@ class AudioParser:
                 f"Last Timestamp   : "
                 f"{json_segments[-1]['end_time']}"
             )
-        print(f"Transcript Length : {len(transcript_text)} characters")
+
+        print(
+            f"Transcript Length : "
+            f"{len(transcript_text)} characters"
+        )
+
         print(f"Markdown File     : {markdown_path}")
         print(f"JSON File         : {json_path}")
-        print(f"Parsing Time      : {(end-start):.2f} sec")
+        print(
+            f"Parsing Time      : "
+            f"{(end-start):.2f} sec"
+        )
 
         return transcript_text
 
@@ -174,20 +237,31 @@ class AudioParser:
         """
         Save transcript as Markdown.
         """
+
         with open(
                 output_file,
                 "w",
                 encoding="utf-8"
         ) as file:
-            file.write("# Audio Transcript\n\n")
+
+            file.write(
+                "# Audio Transcript\n\n"
+            )
 
             for segment in segments:
+
                 file.write(
                     f"### {segment['start_time']} → "
                     f"{segment['end_time']}\n\n"
                 )
-                file.write(segment["text"])
-                file.write("\n\n---\n\n")
+
+                file.write(
+                    segment["text"]
+                )
+
+                file.write(
+                    "\n\n---\n\n"
+                )
 
     def save_json(
             self,
@@ -195,7 +269,8 @@ class AudioParser:
             document_name,
             source_file,
             info,
-            segments
+            segments,
+            source_type="audio"
     ):
         """
         Save transcript as JSON.
@@ -205,13 +280,18 @@ class AudioParser:
 
             "document": document_name,
 
-            "source": os.path.basename(source_file),
+            "source": os.path.basename(
+                source_file
+            ),
 
-            "type": "audio",
+            "type": source_type,
 
             "language": info.language,
 
-            "duration": round(info.duration, 2),
+            "duration": round(
+                info.duration,
+                2
+            ),
 
             "segment_count": len(segments),
 
@@ -220,9 +300,9 @@ class AudioParser:
         }
 
         with open(
-            output_file,
-            "w",
-            encoding="utf-8"
+                output_file,
+                "w",
+                encoding="utf-8"
         ) as file:
 
             json.dump(
@@ -232,7 +312,10 @@ class AudioParser:
                 ensure_ascii=False
             )
 
-    def format_timestamp(self, seconds):
+    def format_timestamp(
+            self,
+            seconds
+    ):
         """
         Convert seconds into HH:MM:SS.
         """
@@ -240,10 +323,20 @@ class AudioParser:
         total_seconds = int(seconds)
 
         hours = total_seconds // 3600
-        minutes = (total_seconds % 3600) // 60
-        secs = total_seconds % 60
 
-        return f"{hours:02}:{minutes:02}:{secs:02}"
+        minutes = (
+            total_seconds % 3600
+        ) // 60
+
+        secs = (
+            total_seconds % 60
+        )
+
+        return (
+            f"{hours:02}:"
+            f"{minutes:02}:"
+            f"{secs:02}"
+        )
 
 
 if __name__ == "__main__":
@@ -257,11 +350,12 @@ if __name__ == "__main__":
         "meeting.mp3"
     )
 
-    transcript = parser.parse_audio(audio_file)
+    transcript = parser.parse_audio(
+        audio_file
+    )
 
     print("\n")
     print("=" * 80)
     print("TRANSCRIPT")
     print("=" * 80)
     print(transcript)
-

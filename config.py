@@ -37,7 +37,7 @@ CHUNK_OVERLAP = 50
 # Embedding Model
 # ---------------------------------------------------
 
-EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
+EMBEDDING_MODEL = "BAAI/bge-m3"
 
 # ---------------------------------------------------
 # ChromaDB
@@ -61,7 +61,9 @@ LLM_TIMEOUT = 120
 
 
 # Maximum acceptable semantic distance
-MAX_DISTANCE = 0.55
+#MAX_DISTANCE = 0.55
+#MAX_DISTANCE = 0.7
+MAX_DISTANCE = 1.2
 
 # Maximum words allowed in the LLM context
 MAX_CONTEXT_WORDS = 1200
@@ -85,10 +87,12 @@ SUPPORTED_AUDIO_FORMATS = [
 ]
 
 # Faster-Whisper model
-WHISPER_MODEL = "base"
+# Faster-Whisper model
+#WHISPER_MODEL = "base"
+WHISPER_MODEL = "small"
 
 # Language
-AUDIO_LANGUAGE = "en"
+AUDIO_LANGUAGE = None
 
 # CPU / GPU
 DEVICE = "cpu"
@@ -105,3 +109,30 @@ RETRY_SEARCH_K = 40
 RETRY_RERANK_K = 10
 
 WHISPER_BEAM_SIZE = 5
+
+VIDEO_DIR = "data/videos"
+
+TEMP_AUDIO_DIR = "data/temp_audio"
+
+SUPPORTED_VIDEO = [
+    ".mp4",
+    ".avi",
+    ".mov",
+    ".mkv"
+]
+
+JUDGE_THRESHOLD = 70
+
+VIDEO_FRAME_DIR = os.path.join(
+    DATA_DIR,
+    "video_frames"
+)
+
+VIDEO_FRAME_INTERVAL = 10
+VISION_MODEL = "gemma3:4b"
+
+VIDEO_FRAME_JSON = os.path.join(
+    DATA_DIR,
+    "extracted",
+    "video_frames.json"
+)

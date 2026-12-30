@@ -6,6 +6,7 @@ from config import (
     CHUNK_DIR,
     MAX_WORDS_PER_CHUNK,
     CHUNK_OVERLAP,
+    VIDEO_FRAME_JSON
 )
 
 
@@ -20,15 +21,33 @@ class DocumentChunker:
         )[1].lower()
 
         if extension == ".pdf":
-            return self.chunk_pdf(source_name)
+
+            return self.chunk_pdf(
+                source_name
+            )
+
         elif extension in [
             ".mp3",
             ".wav",
             ".m4a",
             ".flac"
         ]:
-            return self.chunk_audio(source_name)
+            return self.chunk_transcript(
+                source_name,
+                "audio"
+            )
+        elif extension in [
+            ".mp4",
+            ".avi",
+            ".mov",
+            ".mkv",
+            ".webm"
+        ]:
+            return self.chunk_video(
+                source_name
+            )
         else:
+
             raise ValueError(
                 f"Unsupported file : {source_name}"
             )
@@ -140,59 +159,102 @@ class DocumentChunker:
 
         return chunks
 
-    def chunk_audio(
+    def chunk_transcript(
             self,
-            source_name
+            source_name,
+            source_type
     ):
-        audio_json = os.path.join(
+
+        transcript_json = os.path.join(
             EXTRACTED_DIR,
             os.path.splitext(source_name)[0] + ".json"
         )
 
         with open(
-                audio_json,
+                transcript_json,
                 "r",
                 encoding="utf-8"
         ) as file:
+
             data = json.load(file)
 
-        segments = data.get("segments", [])
+        segments = data.get(
+            "segments",
+            []
+        )
 
         language = data.get(
             "language",
             "unknown"
         )
+        json_source_type = data.get(
+            "type",
+            source_type
+        )
+
+        if json_source_type != source_type:
+            print(
+                f"Warning: Expected {source_type}, "
+                f"but transcript JSON contains {json_source_type}"
+            )
 
         if not segments:
-            print("\nNo audio segments found.")
+            print(
+                f"\nNo {source_type} segments found."
+            )
+
             return []
 
         chunks = []
+
         current_segments = []
+
         current_words = 0
 
         for segment in segments:
-            words = len(segment["text"].split())
 
-            if current_words + words <= MAX_WORDS_PER_CHUNK:
-                current_segments.append(segment)
-                current_words += words
-            else:
+            text = segment.get(
+                "text",
+                ""
+            ).strip()
+
+            if not text:
+                continue
+
+            words = len(
+                text.split()
+            )
+
+            if (
+                    current_segments
+                    and
+                    current_words + words > MAX_WORDS_PER_CHUNK
+            ):
                 chunks.append(
-                    self.create_audio_chunk(
+                    self.create_transcript_chunk(
                         current_segments,
                         source_name,
+                        source_type,
                         language
                     )
                 )
-                current_segments = [segment]
-                current_words = words
+
+                current_segments = []
+
+                current_words = 0
+
+            current_segments.append(
+                segment
+            )
+
+            current_words += words
 
         if current_segments:
             chunks.append(
-                self.create_audio_chunk(
+                self.create_transcript_chunk(
                     current_segments,
                     source_name,
+                    source_type,
                     language
                 )
             )
@@ -215,39 +277,79 @@ class DocumentChunker:
                 ensure_ascii=False
             )
 
-        print("\n========== AUDIO CHUNK SUMMARY ==========\n")
-        print(f"Total Chunks : {len(chunks)}")
-        print("\n========== PREVIEW ==========\n")
+        print(
+            f"\n========== "
+            f"{source_type.upper()} CHUNK SUMMARY "
+            f"==========\n"
+        )
+
+        print(
+            f"Total Chunks : {len(chunks)}"
+        )
+
+        print(
+            "\n========== PREVIEW ==========\n"
+        )
 
         for chunk in chunks[:5]:
             metadata = chunk["metadata"]
 
-            print(f"Chunk ID : {chunk['chunk_id']}")
-            print(f"Type     : {metadata['type']}")
+            print(
+                f"Chunk ID : "
+                f"{chunk['chunk_id']}"
+            )
+
+            print(
+                f"Type     : "
+                f"{metadata['type']}"
+            )
+
+            print(
+                f"Source   : "
+                f"{metadata['source']}"
+            )
+
             print(
                 f"Time     : "
                 f"{metadata['start_time']} -> "
                 f"{metadata['end_time']}"
             )
+
             print(
                 f"Segments : "
                 f"{metadata['segment_start']} -> "
                 f"{metadata['segment_end']}"
             )
+
             print(
                 f"Duration : "
                 f"{metadata['duration']:.2f} sec"
             )
+
             print(
                 f"Chunk No : "
                 f"{metadata['chunk_number']}"
             )
-            print(f"Words    : {metadata['word_count']}")
-            print()
-            print(chunk["content"][:250])
-            print("-" * 80)
 
-        print(f"\nSaved chunks -> {output_file}")
+            print(
+                f"Words    : "
+                f"{metadata['word_count']}"
+            )
+
+            print()
+
+            print(
+                chunk["content"][:250]
+            )
+
+            print(
+                "-" * 80
+            )
+
+        print(
+            f"\nSaved chunks -> {output_file}"
+        )
+
         if chunks:
             last = chunks[-1]["metadata"]
 
@@ -255,14 +357,19 @@ class DocumentChunker:
                 f"Covered Duration : "
                 f"{last['end_time']}"
             )
-            print(f"Language         : {language}")
+
+            print(
+                f"Language         : "
+                f"{language}"
+            )
 
         return chunks
 
-    def create_audio_chunk(
+    def create_transcript_chunk(
             self,
             segments,
             source,
+            source_type,
             language
     ):
 
@@ -272,15 +379,20 @@ class DocumentChunker:
         )
 
         start = segments[0]["start"]
+
         end = segments[-1]["end"]
 
         start_time = segments[0]["start_time"]
+
         end_time = segments[-1]["end_time"]
 
         segment_start = segments[0]["segment_id"]
+
         segment_end = segments[-1]["segment_id"]
 
-        document = os.path.splitext(source)[0]
+        document = os.path.splitext(
+            source
+        )[0]
 
         chunk_id = (
             f"{document}"
@@ -291,7 +403,7 @@ class DocumentChunker:
         embedding_text = (
             f"Document: {document}\n"
             f"Source: {source}\n"
-            f"Type: Audio\n"
+            f"Type: {source_type}\n"
             f"Language: {language}\n"
             f"Timestamp: {start_time} - {end_time}\n\n"
             f"Transcript:\n"
@@ -299,22 +411,44 @@ class DocumentChunker:
         )
 
         chunk = {
+
             "chunk_id": chunk_id,
+
             "content": content,
+
             "embedding_text": embedding_text,
+
             "metadata": {
-                "type": "audio",
+
+                "type": source_type,
+
                 "source": source,
+
                 "document": document,
-                "word_count": len(content.split()),
+
+                "word_count": len(
+                    content.split()
+                ),
+
                 "chunk_number": self.chunk_id,
+
                 "segment_start": segment_start,
+
                 "segment_end": segment_end,
+
                 "start": start,
+
                 "end": end,
-                "duration": round(end - start, 2),
+
+                "duration": round(
+                    end - start,
+                    2
+                ),
+
                 "start_time": start_time,
+
                 "end_time": end_time,
+
                 "language": language
 
             }
@@ -396,3 +530,310 @@ class DocumentChunker:
         self.chunk_id += 1
 
         return chunk
+
+
+    def chunk_video(
+            self,
+            source_name
+    ):
+
+        # ---------------------------------------------
+        # 1. Create transcript chunks
+        # ---------------------------------------------
+
+        transcript_chunks = self.chunk_transcript(
+            source_name,
+            "video"
+        )
+
+        # ---------------------------------------------
+        # 2. Create visual frame chunks
+        # ---------------------------------------------
+
+        visual_chunks = self.chunk_video_frames(
+            source_name
+        )
+
+        # ---------------------------------------------
+        # 3. Combine both
+        # ---------------------------------------------
+
+        chunks = (
+            transcript_chunks
+            + visual_chunks
+        )
+
+        # ---------------------------------------------
+        # 4. Save combined chunks
+        # ---------------------------------------------
+
+        output_file = os.path.join(
+            CHUNK_DIR,
+            "chunks.json"
+        )
+
+        with open(
+                output_file,
+                "w",
+                encoding="utf-8"
+        ) as file:
+
+            json.dump(
+                chunks,
+                file,
+                indent=4,
+                ensure_ascii=False
+            )
+
+        print("\n" + "=" * 80)
+        print("VIDEO CHUNK SUMMARY")
+        print("=" * 80)
+
+        print(
+            f"Transcript Chunks : "
+            f"{len(transcript_chunks)}"
+        )
+
+        print(
+            f"Visual Chunks     : "
+            f"{len(visual_chunks)}"
+        )
+
+        print(
+            f"Total Chunks      : "
+            f"{len(chunks)}"
+        )
+
+        print(
+            f"\nSaved chunks -> {output_file}"
+        )
+
+        return chunks
+
+    def chunk_video_frames(
+            self,
+            source_name
+    ):
+
+        if not os.path.exists(
+                VIDEO_FRAME_JSON
+        ):
+            print(
+                f"\nVideo frame JSON not found: "
+                f"{VIDEO_FRAME_JSON}"
+            )
+
+            return []
+
+        with open(
+                VIDEO_FRAME_JSON,
+                "r",
+                encoding="utf-8"
+        ) as file:
+
+            frames = json.load(file)
+
+        if not frames:
+            print(
+                "\nNo video frame records found."
+            )
+
+            return []
+
+        # ---------------------------------------------
+        # Filter frames for current video
+        # ---------------------------------------------
+
+        video_frames = [
+            frame
+            for frame in frames
+            if frame.get("source", "") == source_name
+        ]
+
+        if not video_frames:
+            print(
+                f"\nNo frames found for "
+                f"{source_name}"
+            )
+
+            return []
+
+        chunks = []
+
+        document = os.path.splitext(
+            source_name
+        )[0]
+
+        for frame in video_frames:
+
+            description = (
+                frame.get(
+                    "description",
+                    ""
+                )
+                .strip()
+            )
+
+            if not description:
+                continue
+
+            frame_number = frame.get(
+                "frame_number",
+                0
+            )
+
+            timestamp = frame.get(
+                "timestamp",
+                "00:00:00"
+            )
+
+            timestamp_seconds = frame.get(
+                "timestamp_seconds",
+                0.0
+            )
+
+            frame_path = frame.get(
+                "frame_path",
+                ""
+            )
+
+            # -----------------------------------------
+            # Chunk ID
+            # -----------------------------------------
+
+            chunk_id = (
+                f"{document}"
+                f"_frame{frame_number:06d}"
+            )
+
+            # -----------------------------------------
+            # Embedding text
+            # -----------------------------------------
+
+            embedding_text = (
+                f"Document: {document}\n"
+                f"Source: {source_name}\n"
+                f"Type: video_frame\n"
+                f"Timestamp: {timestamp}\n\n"
+                f"Visual Description:\n"
+                f"{description}"
+            )
+
+            # -----------------------------------------
+            # Create chunk
+            # -----------------------------------------
+
+            chunk = {
+
+                "chunk_id":
+                    chunk_id,
+
+                "content":
+                    description,
+
+                "embedding_text":
+                    embedding_text,
+
+                "metadata": {
+
+                    "type":
+                        "video_frame",
+
+                    "source":
+                        source_name,
+
+                    "document":
+                        document,
+
+                    "frame_number":
+                        frame_number,
+
+                    "timestamp":
+                        timestamp,
+
+                    "timestamp_seconds":
+                        timestamp_seconds,
+
+                    "frame_path":
+                        frame_path,
+
+                    "word_count":
+                        len(
+                            description.split()
+                        )
+                }
+            }
+
+            chunks.append(
+                chunk
+            )
+
+        print("\n" + "=" * 80)
+        print("VIDEO FRAME CHUNK SUMMARY")
+        print("=" * 80)
+
+        print(
+            f"Input Frame Records : "
+            f"{len(frames)}"
+        )
+
+        print(
+            f"Frames For Video    : "
+            f"{len(video_frames)}"
+        )
+
+        print(
+            f"Visual Chunks       : "
+            f"{len(chunks)}"
+        )
+
+        print(
+            "\n========== PREVIEW ==========\n"
+        )
+
+        for chunk in chunks[:5]:
+            metadata = chunk[
+                "metadata"
+            ]
+
+            print(
+                f"Chunk ID : "
+                f"{chunk['chunk_id']}"
+            )
+
+            print(
+                f"Type     : "
+                f"{metadata['type']}"
+            )
+
+            print(
+                f"Source   : "
+                f"{metadata['source']}"
+            )
+
+            print(
+                f"Frame    : "
+                f"{metadata['frame_number']}"
+            )
+
+            print(
+                f"Time     : "
+                f"{metadata['timestamp']}"
+            )
+
+            print(
+                f"Words    : "
+                f"{metadata['word_count']}"
+            )
+
+            print()
+
+            print(
+                chunk["content"][:250]
+            )
+
+            print(
+                "-" * 80
+            )
+
+        return chunks

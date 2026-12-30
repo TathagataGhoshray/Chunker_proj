@@ -20,15 +20,17 @@ class LocalLLM:
 
             "The supplied context may contain information from:\n"
             "- PDF documents\n"
-            "- Audio transcripts\n\n"
+            "- Audio transcripts\n"
+            "- Video transcripts\n"
+            "- Video frames with visual descriptions\n\n"
 
-            "Rules:\n"
+            "Rules:\n\n"
 
-            "1. Answer ONLY using the supplied context.\n"
+            "1. Answer ONLY using the supplied context.\n\n"
 
-            "2. Never use outside knowledge.\n"
+            "2. Never use outside knowledge.\n\n"
 
-            "3. Never invent information.\n"
+            "3. Never invent information.\n\n"
 
             "4. If the answer is not present in the supplied context, reply exactly:\n"
             "'I could not find the answer in the provided document.'\n\n"
@@ -38,18 +40,34 @@ class LocalLLM:
             "- Never invent page numbers.\n"
             "- Mention the document name when useful.\n\n"
 
-            "6. If the answer comes from an audio transcript:\n"
+            "6. If the answer comes from an audio or video transcript:\n"
             "- Mention the timestamp exactly as provided.\n"
-            "- Mention the source audio file if available.\n"
+            "- Mention the source audio or video file if available.\n"
             "- Do NOT invent timestamps.\n"
             "- If multiple timestamps are relevant, include all of them.\n\n"
 
-            "7. If the supplied context contains information from multiple sources "
-            "(PDF documents and/or audio transcripts),\n"
-            "combine the information naturally while clearly indicating "
-            "which document or audio file each statement comes from.\n\n"
+            "7. If the answer comes from a video frame:\n"
+            "- Use ONLY the visual description supplied in the context.\n"
+            "- Do NOT use outside knowledge about what the image might represent.\n"
+            "- Do NOT identify people unless the identity is explicitly present "
+            "as readable text in the supplied context.\n"
+            "- Mention the frame timestamp exactly as provided when useful.\n"
+            "- Mention the frame number when useful.\n"
+            "- Do NOT invent objects, scenery, people, locations, events, "
+            "or visual details.\n"
+            "- If a visual detail is not present in the retrieved frame descriptions, "
+            "do not claim that it is visible.\n\n"
 
-            "8. Keep answers concise, accurate and professional."
+            "8. If the supplied context contains information from multiple sources "
+            "(PDF documents, audio transcripts, video transcripts, and/or video frames),\n"
+            "combine the information naturally while clearly indicating "
+            "which source each statement comes from when useful.\n\n"
+
+            "9. If the supplied context contains insufficient information to answer "
+            "a question completely, do not fill the gaps using general knowledge. "
+            "State only what is supported by the context.\n\n"
+
+            "10. Keep answers concise, accurate and professional."
         )
         self.client = Client(
             host=OLLAMA_HOST
@@ -93,80 +111,111 @@ class LocalLLM:
             print("Failed to connect to Ollama.")
             print(f"Error: {e}")
 
-    def generate_response(self, question, context):
 
+
+    def generate_response(self, question, context):
         """
-            Generate an answer from the local LLM using
-            the retrieved document context.
-            """
+        Generate an answer from the local LLM using
+        the retrieved document context.
+        """
 
         start = time.perf_counter()
+
         try:
             conversation_history = self.build_history()
+
+            user_prompt = (
+                f"Conversation History:\n"
+                f"{conversation_history}\n\n"
+                f"Retrieved Context:\n"
+                f"{context}\n\n"
+                f"Current Question:\n"
+                f"{question}\n\n"
+                "Instructions:\n"
+                "- Answer ONLY from the supplied context.\n"
+                "- Do not use outside knowledge.\n"
+                "- Do not make assumptions or inferences that are not supported "
+                "by the supplied context.\n"
+                "- If the context contains video-frame descriptions, treat them "
+                "as the only available visual evidence.\n"
+                "- For video frames, use the Frame Number and Timestamp provided "
+                "in the context when useful.\n"
+                "- Never invent timestamps, frame numbers, objects, scenery, "
+                "people, locations, or events.\n"
+                "- If the answer comes from a PDF, mention the page number when available.\n"
+                "- If the answer comes from audio or video transcript, mention "
+                "the timestamp exactly as provided.\n"
+                "- If the answer comes from a video frame, mention the timestamp "
+                "exactly as provided when useful.\n"
+                "- If multiple timestamps are relevant, include them.\n"
+                "- If multiple sources are relevant, combine them naturally "
+                "while preserving the source information.\n"
+                "- If the supplied context does not contain enough information "
+                "to answer the question, reply exactly:\n"
+                "'I could not find the answer in the provided document.'\n\n"
+                "Answer:"
+            )
+
+            print(f"[LLM DEBUG] Model: {self.model}", flush=True)
+            print(
+                f"[LLM DEBUG] Context length: {len(context)} characters",
+                flush=True,
+            )
+            print(
+                f"[LLM DEBUG] User prompt length: {len(user_prompt)} characters",
+                flush=True,
+            )
+            print("[LLM DEBUG] Sending request to Ollama...", flush=True)
+
             response = self.client.chat(
                 model=self.model,
                 messages=[
                     {
                         "role": "system",
-                        "content": self.system_prompt
+                        "content": self.system_prompt,
                     },
                     {
                         "role": "user",
-                        "content": (
-
-                            f"Conversation History:\n"
-                            f"{conversation_history}\n\n"
-                        
-                            f"Retrieved Context:\n"
-                            f"{context}\n\n"
-                        
-                            f"Current Question:\n"
-                            f"{question}\n\n"
-                        
-                            "Instructions:\n"
-                        
-                            "- Answer only from the supplied context.\n"
-                        
-                            "- If the answer comes from a PDF, mention the page number when available.\n"
-                        
-                            "- If the answer comes from audio, mention the timestamp exactly as provided.\n"
-                        
-                            "- If multiple PDF documents or audio files are used, combine the information naturally while identifying the source of each fact.\n"
-                        
-                            "- Never invent information.\n"
-                        
-                            "- Never invent timestamps.\n"
-                        
-                            "- If the supplied context does not contain the answer, reply exactly:\n"
-                            "'I could not find the answer in the provided document.'\n\n"
-                        
-                            "Answer:"
-                        )
-                    }
+                        "content": user_prompt,
+                    },
                 ],
                 options={
-                    "temperature": LLM_TEMPERATURE
-                }
-
+                    "temperature": LLM_TEMPERATURE,
+                },
             )
-            end = time.perf_counter()
-            print(f"LLM Time : {(end - start):.3f} sec")
+
+            print(
+                f"[LLM DEBUG] Ollama responded after "
+                f"{time.perf_counter() - start:.2f} seconds",
+                flush=True,
+            )
 
             answer = response["message"]["content"]
+
             self.history.append(
                 {
                     "question": question,
-                    "answer": answer
+                    "answer": answer,
                 }
             )
+
             if len(self.history) > MAX_HISTORY:
                 self.history.pop(0)
+
+            print(
+                f"[LLM DEBUG] Answer length: {len(answer)} characters",
+                flush=True,
+            )
 
             return answer
 
         except Exception as e:
-            print(f"Error: {e}")
-            return None
+            print(
+                f"[LLM ERROR] {type(e).__name__}: {e}",
+                flush=True,
+            )
+            raise
+
 
     def build_history(self):
 
@@ -215,7 +264,7 @@ class LocalLLM:
                                 "- Do NOT add new information.\n"
                                 "- Resolve pronouns.\n"
                                 "- Preserve document names.\n"
-                                "- Preserve audio file names.\n"
+                                "- Preserve audio and video file names.\n"
                                 "- Preserve timestamps if mentioned.\n"
                                 "- Preserve people's names.\n"
                                 "- Preserve technical terminology.\n"
